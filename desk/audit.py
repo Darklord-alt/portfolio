@@ -20,8 +20,19 @@ from datetime import datetime, timezone
 START = "start"
 
 
+def _plain(value):
+    """The same facts in one fixed form, so 15.0 and 15 (which a browser makes of it) sign the same."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value
+
+
 def _sign(key, entry):
-    text = json.dumps(entry, sort_keys=True, separators=(",", ":"))
+    text = json.dumps(_plain(entry), sort_keys=True, separators=(",", ":"))
     return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
 
 

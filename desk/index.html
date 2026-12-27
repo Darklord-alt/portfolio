@@ -36,6 +36,14 @@
   .msg { white-space:pre-wrap; font-family:ui-monospace, Consolas, monospace; font-size:12px; background:#f4f4f4; padding:8px; margin:6px 0; }
   ul { margin:6px 0 0; padding-left:20px; }
   .empty { color:var(--mute); text-align:center; padding:30px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; background:#fff; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.bad td { background:#ffd7d9; }
+  .banner { padding:10px 14px; margin:10px 0; font-weight:600; }
+  .banner.ok { background:#a7f0ba; }
+  .banner.no { background:#ffd7d9; }
+  a.btn { text-decoration:none; display:inline-block; }
+  input[type=text] { font:inherit; padding:8px; border:1px solid #8d8d8d; width:240px; }
 </style>
 </head>
 <body>
@@ -46,6 +54,7 @@
 <nav>
   <button id="tab-customer" class="on" onclick="show('customer')">1. Customer chat</button>
   <button id="tab-manager" onclick="show('manager')">2. Manager inbox <span id="badge" class="badge zero">0</span></button>
+  <button id="tab-audit" onclick="show('audit')">3. Audit trail</button>
 </nav>
 <main>
   <section id="customer">
@@ -70,7 +79,24 @@
     <div id="jobs"></div>
   </section>
 
+  <section id="audit" hidden>
+    <div class="card">
+      <div>Every request, waiting item, decision and outcome is written down and signed. Change, remove or reorder anything and the check names the first entry that is wrong.</div>
+      <div class="row">
+        <button class="btn primary" onclick="checkLive()">Check the log now</button>
+        <a class="btn" href="/api/audit/download">Download the report</a>
+        <label class="btn" style="margin:0">Check a report file… <input id="file" type="file" accept=".json" hidden onchange="checkFile(this)"></label>
+      </div>
+      <div id="verdict"></div>
+    </div>
+    <div id="auditTable"></div>
+  </section>
+
   <section id="manager" hidden>
+    <div class="card">
+      <label for="by">Your name (written next to every decision)</label>
+      <input id="by" type="text" placeholder="e.g. Dhruv">
+    </div>
     <div id="inbox"></div>
     <h3>Decided</h3>
     <div id="decided"></div>
@@ -87,7 +113,8 @@ const EXAMPLES = {
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 function show(tab) {
-  for (const t of ["customer", "manager"]) {
+  if (tab === "audit") loadAudit();
+  for (const t of ["customer", "manager", "audit"]) {
     document.getElementById(t).hidden = t !== tab;
     document.getElementById("tab-" + t).className = t === tab ? "on" : "";
   }
@@ -104,8 +131,42 @@ async function send() {
   refresh();
 }
 async function decide(id, approve) {
-  await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, approve }) });
+  const by = document.getElementById("by").value;
+  localStorage.setItem("deskName", by);
+  await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, approve, by }) });
   refresh();
+}
+
+let badEntry = 0;
+function showVerdict(v) {
+  const box = document.getElementById("verdict");
+  badEntry = v.ok ? 0 : (v.bad_entry || 0);
+  box.replaceChildren(el("div", v.ok ? "Log is intact: " + v.count + " entries, none changed." : "Log was tampered with. Entry " + (v.bad_entry || "?") + ": " + v.reason, "banner " + (v.ok ? "ok" : "no")));
+}
+async function loadAudit() {
+  const rep = await (await fetch("/api/audit")).json();
+  const table = el("table");
+  const head = el("tr"); ["#", "Time (UTC)", "What", "Details"].forEach(h => head.append(el("th", h)));
+  table.append(head);
+  rep.entries.forEach(e => {
+    const row = el("tr", undefined, e.n === badEntry ? "bad" : "");
+    row.append(el("td", e.n), el("td", e.time.replace("T", " ").replace("+00:00", "")), el("td", e.kind), el("td", JSON.stringify(e.details)));
+    table.append(row);
+  });
+  document.getElementById("auditTable").replaceChildren(rep.entries.length ? table : el("div", "Nothing logged yet.", "empty"));
+  return rep;
+}
+async function checkLive() {
+  const rep = await loadAudit();
+  const v = await (await fetch("/api/audit/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rep) })).json();
+  showVerdict(v); loadAudit();
+}
+async function checkFile(input) {
+  const file = input.files[0]; if (!file) return;
+  let body;
+  try { body = JSON.parse(await file.text()); } catch { showVerdict({ ok: false, reason: "That file is not a report." }); return; }
+  const v = await (await fetch("/api/audit/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  showVerdict(v); input.value = "";
 }
 
 function jobCard(j) {
@@ -152,6 +213,7 @@ async function refresh() {
   document.getElementById("decided").replaceChildren(...(decided.length ? decided.map(a => approvalCard(a)) : [el("div", "Nothing decided yet.", "empty")]));
 }
 
+document.getElementById("by").value = localStorage.getItem("deskName") || "";
 example("discount15");
 refresh();
 setInterval(refresh, 800);
