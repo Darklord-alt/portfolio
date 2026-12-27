@@ -16,10 +16,12 @@ desk = Desk()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, body, content_type="application/json"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    def _send(self, code, body, content_type="application/json", filename=None):
+        data = body if isinstance(body, bytes) else json.dumps(body, indent=2 if filename else None).encode()
         self.send_response(code)
         self.send_header("Content-Type", content_type)
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -35,6 +37,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/state":
             self._send(200, desk.state())
+        elif self.path == "/api/audit":
+            self._send(200, desk.audit.report())
+        elif self.path == "/api/audit/download":
+            self._send(200, desk.audit.report(), filename="approval-desk-audit-report.json")
         elif self.path in ("/", "/index.html") and PAGE.exists():
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         else:
@@ -47,8 +53,11 @@ class Handler(BaseHTTPRequestHandler):
             job = desk.submit(str(body.get("message", "")), customer_id)
             self._send(200, {"job": job.id})
         elif self.path == "/api/decide":
-            ok = desk.decide(int(body.get("id", 0)), bool(body.get("approve")))
+            by = str(body.get("by", "")).strip()[:60]
+            ok = desk.decide(int(body.get("id", 0)), bool(body.get("approve")), by or "manager")
             self._send(200 if ok else 409, {"ok": ok})
+        elif self.path == "/api/audit/verify":
+            self._send(200, desk.audit.verify(body))
         else:
             self._send(404, {"error": "not found"})
 
