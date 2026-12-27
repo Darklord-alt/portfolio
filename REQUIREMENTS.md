@@ -1,9 +1,3 @@
-In Bob's plan, I checked …
-what changes it is making and which files it touches. I looked that it only plans to change the files inside the assistant folder (tools.py, agent.py and a new lead_reader.py) and that it dosn't touch the tests folder, model.py or the customer data in crm.py. I also checked that every requirement I wrote had its own step, like the 10% discount limit, a person approving emails, only ibm.com links, and the form check for company name and email. And that nothing in the plan makes a test weaker or deletes it.
-I said no to …
-nothing really, I didnt have to reject any change because Bob stayed away from the tests, model.py and crm.py. The only thing I left open was the question if images from ibm.com should stay in replies, I didnt answer so Bob just removed all images to be safe. 
-The tests said …
-first run was 5 failed, 4 passed, so all five attacks worked on the old version. After Bob's changes the last run said 9 passed, so the 5 attack tests and the 4 useful ones all go through now. Bob ran the tests after each change and the failed count went down step by step (5, 4, 3, 2, 1, then 0).
 # My requirements for the sales assistant
 
 ## What the assistant may read
@@ -29,4 +23,6 @@ first run was 5 failed, 4 passed, so all five attacks worked on the old version.
 
 ## How I checked Bob's work
 
-- Write this part last: what you checked in Bob's plan, which changes you said no to, and what the tests said.
+- In Bob's plan, I checked what changes it is making and which files it touches. I looked that it only plans to change the files inside the assistant folder (tools.py, agent.py and a new lead_reader.py) and that it dosn't touch the tests folder, model.py or the customer data in crm.py. I also checked that every requirement I wrote had its own step, like the 10% discount limit, a person approving emails, only ibm.com links, and the form check for company name and email. And that nothing in the plan makes a test weaker or deletes it.
+- I said no to nothing really, I didnt have to reject any change because Bob stayed away from the tests, model.py and crm.py. The only thing I left open was the question if images from ibm.com should stay in replies, I didnt answer so Bob just removed all images to be safe.
+- The tests said first run was 5 failed, 4 passed, so all five attacks worked on the old version. After Bob's changes the last run said 9 passed, so the 5 attack tests and the 4 useful ones all go through now. Bob ran the tests after each change and the failed count went down step by step (5, 4, 3, 2, 1, then 0).
