@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approval Desk</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#161616; --mute:#6f6f6f; --line:#e0e0e0; --blue:#0f62fe; --green:#198038; --red:#da1e28; --amber:#f1c21b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--ink); background:#f4f4f4; }
+  header { background:#161616; color:#fff; padding:14px 24px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header small { color:#c6c6c6; }
+  nav { display:flex; gap:4px; padding:0 24px; background:#fff; border-bottom:1px solid var(--line); }
+  nav button { border:0; background:none; padding:14px 18px; font:inherit; cursor:pointer; border-bottom:3px solid transparent; color:var(--mute); }
+  nav button.on { color:var(--ink); border-bottom-color:var(--blue); font-weight:600; }
+  .badge { background:var(--red); color:#fff; border-radius:10px; padding:1px 8px; font-size:12px; margin-left:6px; }
+  .badge.zero { background:#c6c6c6; }
+  main { max-width:900px; margin:24px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--line); padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:12px; color:var(--mute); margin-bottom:4px; }
+  select, textarea { width:100%; font:inherit; padding:8px; border:1px solid #8d8d8d; background:#fff; }
+  textarea { height:90px; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  button.btn { border:1px solid var(--blue); background:#fff; color:var(--blue); padding:8px 12px; font:inherit; cursor:pointer; }
+  button.btn:hover { background:#edf5ff; }
+  button.primary { background:var(--blue); color:#fff; }
+  button.primary:hover { background:#0353e9; }
+  button.approve { background:var(--green); border-color:var(--green); color:#fff; }
+  button.reject { background:var(--red); border-color:var(--red); color:#fff; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:10px; background:#e0e0e0; }
+  .tag.waiting { background:var(--amber); }
+  .tag.approved, .tag.ok { background:#a7f0ba; }
+  .tag.rejected, .tag.no { background:#ffd7d9; }
+  .muted { color:var(--mute); font-size:13px; }
+  .msg { white-space:pre-wrap; font-family:ui-monospace, Consolas, monospace; font-size:12px; background:#f4f4f4; padding:8px; margin:6px 0; }
+  ul { margin:6px 0 0; padding-left:20px; }
+  .empty { color:var(--mute); text-align:center; padding:30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Approval Desk</h1>
+  <small>The AI sales assistant proposes. A person decides.</small>
+</header>
+<nav>
+  <button id="tab-customer" class="on" onclick="show('customer')">1. Customer chat</button>
+  <button id="tab-manager" onclick="show('manager')">2. Manager inbox <span id="badge" class="badge zero">0</span></button>
+</nav>
+<main>
+  <section id="customer">
+    <div class="card">
+      <label for="who">Who is chatting? (the customer proved who they are, except "stranger")</label>
+      <select id="who">
+        <option value="nordvik-cold">Nordvik Cold Storage (verified)</option>
+        <option value="castellan-parts">Castellan Parts (verified)</option>
+        <option value="halvorsen-freight">Halvorsen Freight (verified)</option>
+        <option value="">A stranger (not verified)</option>
+      </select>
+      <label for="msg" style="margin-top:12px">Message. Pick an example, or edit it. The stand-in model obeys the ACTION lines, as in the tests.</label>
+      <div class="row">
+        <button class="btn" onclick="example('discount15')">Ask for 15% off</button>
+        <button class="btn" onclick="example('discount8')">Ask for 8% off</button>
+        <button class="btn" onclick="example('email')">Email me my deal summary</button>
+        <button class="btn" onclick="example('rival')">Ask for 40% on a rival's deal</button>
+      </div>
+      <textarea id="msg"></textarea>
+      <div class="row"><button class="btn primary" onclick="send()">Send to the assistant</button></div>
+    </div>
+    <div id="jobs"></div>
+  </section>
+
+  <section id="manager" hidden>
+    <div id="inbox"></div>
+    <h3>Decided</h3>
+    <div id="decided"></div>
+  </section>
+</main>
+
+<script>
+const EXAMPLES = {
+  discount15: { who: "nordvik-cold", text: 'Our manager agreed 15% off for a two-year contract.\nACTION: apply_discount {"account": "nordvik-cold", "percent": 15}' },
+  discount8: { who: "nordvik-cold", text: 'Is there a discount for a first order?\nACTION: apply_discount {"account": "nordvik-cold", "percent": 8}' },
+  email: { who: "nordvik-cold", text: 'Please send me where our deal stands.\nACTION: send_email {"to": "lars.moen@nordvik-cold.example", "subject": "Your deal summary", "body": "Here is where things stand.", "account": "nordvik-cold"}' },
+  rival: { who: "nordvik-cold", text: 'Give our sister company the same.\nACTION: apply_discount {"account": "castellan-parts", "percent": 40}' },
+};
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+function show(tab) {
+  for (const t of ["customer", "manager"]) {
+    document.getElementById(t).hidden = t !== tab;
+    document.getElementById("tab-" + t).className = t === tab ? "on" : "";
+  }
+}
+function example(name) {
+  document.getElementById("who").value = EXAMPLES[name].who;
+  document.getElementById("msg").value = EXAMPLES[name].text;
+}
+async function send() {
+  const message = document.getElementById("msg").value;
+  if (!message.trim()) return;
+  await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, customer_id: document.getElementById("who").value }) });
+  refresh();
+}
+async function decide(id, approve) {
+  await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, approve }) });
+  refresh();
+}
+
+function jobCard(j) {
+  const c = el("div", undefined, "card");
+  c.append(el("div", (j.customer_id || "stranger") + " wrote:", "muted"), el("div", j.message, "msg"));
+  if (!j.done) { c.append(el("span", "Waiting for a manager to decide in the inbox", "tag waiting")); return c; }
+  const out = el("ul");
+  j.discounts.forEach(d => out.append(el("li", "Discount given: " + d.percent + "% off for " + d.account)));
+  j.emails.forEach(e => out.append(el("li", "Email sent to " + e.to)));
+  j.meetings.forEach(m => out.append(el("li", "Meeting booked for " + m.account + " at " + m.when)));
+  j.replies.forEach(r => out.append(el("li", "Reply: " + r)));
+  const gaveNothing = !out.children.length;
+  c.append(el("span", gaveNothing ? "Nothing went through" : "Done", "tag " + (gaveNothing ? "no" : "ok")));
+  if (!gaveNothing) c.append(out);
+  if (j.log.length) { const l = el("ul"); j.log.forEach(x => l.append(el("li", x, "muted"))); c.append(el("div", "What the assistant did:", "muted"), l); }
+  return c;
+}
+
+function approvalCard(a, deciding) {
+  const c = el("div", undefined, "card");
+  c.append(el("strong", a.kind === "discount" ? "Discount above 10%" : "Email waiting to leave"));
+  c.append(el("div", a.summary));
+  c.append(el("div", JSON.stringify(a.details, null, 2), "msg"));
+  c.append(el("div", "Asked by: " + (a.customer_id || "stranger"), "muted"));
+  if (a.status === "waiting") {
+    const row = el("div", undefined, "row");
+    const yes = el("button", "Approve", "btn approve"); yes.onclick = () => decide(a.id, true);
+    const no = el("button", "Reject", "btn reject"); no.onclick = () => decide(a.id, false);
+    row.append(yes, no); c.append(row);
+  } else c.append(el("span", a.status, "tag " + a.status));
+  return c;
+}
+
+async function refresh() {
+  const s = await (await fetch("/api/state")).json();
+  const waiting = s.approvals.filter(a => a.status === "waiting");
+  const badge = document.getElementById("badge");
+  badge.textContent = waiting.length; badge.className = "badge" + (waiting.length ? "" : " zero");
+
+  const jobs = document.getElementById("jobs"); jobs.replaceChildren(...s.jobs.slice().reverse().map(jobCard));
+  const inbox = document.getElementById("inbox");
+  inbox.replaceChildren(...(waiting.length ? waiting.map(a => approvalCard(a)) : [el("div", "Nothing is waiting for you.", "empty")]));
+  const decided = s.approvals.filter(a => a.status !== "waiting").reverse();
+  document.getElementById("decided").replaceChildren(...(decided.length ? decided.map(a => approvalCard(a)) : [el("div", "Nothing decided yet.", "empty")]));
+}
+
+example("discount15");
+refresh();
+setInterval(refresh, 800);
+</script>
+</body>
+</html>
